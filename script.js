@@ -49,6 +49,23 @@ document.addEventListener('DOMContentLoaded', () => {
 
   const getAffiliation = () => form.querySelector('input[name="affiliation"]:checked')?.value || '';
 
+  const branchSelect = form.querySelector('#branch');
+  const otherSchoolRow = document.getElementById('otherSchoolRow');
+  const schoolNameInput = document.getElementById('schoolName');
+
+  // Picking "Other" in the branch list reveals a box for the school's name.
+  const syncOtherSchool = () => {
+    const isVibgyor = getAffiliation() === 'Vibgyor High';
+    const isOther = isVibgyor && branchSelect.value === 'Other';
+    otherSchoolRow.hidden = !isOther;
+    schoolNameInput.disabled = !isOther;
+    if (!isOther) {
+      schoolNameInput.value = '';
+      schoolNameInput.style.borderColor = '';
+    }
+  };
+  branchSelect.addEventListener('change', syncOtherSchool);
+
   // Everything stays locked until one of the two choices is made
   const syncFormState = () => {
     const aff = getAffiliation();
@@ -63,6 +80,7 @@ document.addEventListener('DOMContentLoaded', () => {
 
     form.querySelectorAll('input, select').forEach(field => {
       if (field.name === 'affiliation') return;
+      if (field.id === 'schoolName') return; // handled by syncOtherSchool
       if (field.name === 'role' || field.id === 'className' || field.id === 'branch') {
         field.disabled = !isVibgyor;
       } else {
@@ -74,6 +92,8 @@ document.addEventListener('DOMContentLoaded', () => {
       form.querySelectorAll('input[name="role"]').forEach(r => (r.checked = false));
       form.querySelector('#className').value = '';
     }
+
+    syncOtherSchool();
   };
   affRadios.forEach(r => r.addEventListener('change', syncFormState));
   syncFormState();
@@ -116,31 +136,24 @@ document.addEventListener('DOMContentLoaded', () => {
       const role = form.querySelector('input[name="role"]:checked');
       const branch = form.querySelector('#branch');
       const className = form.querySelector('#className');
-      if (!role || !branch.value.trim() || !className.value.trim()) {
-        if (!role) {
-          form.querySelector('.radio-row').style.outline = '2px solid #e47ca3';
-          form.querySelector('.radio-row').style.borderRadius = '12px';
-          valid = false;
-        } else {
-          form.querySelector('.radio-row').style.outline = '';
-        }
-        if (!branch.value.trim()) {
-          branch.style.borderColor = '#e47ca3';
-          valid = false;
-        } else {
-          branch.style.borderColor = '';
-        }
-        if (!className.value.trim()) {
-          className.style.borderColor = '#e47ca3';
-          valid = false;
-        } else {
-          className.style.borderColor = '';
-        }
-      } else {
-        form.querySelector('.radio-row').style.outline = '';
-        branch.style.borderColor = '';
-        className.style.borderColor = '';
-      }
+      const schoolName = form.querySelector('#schoolName');
+      const radioRow = form.querySelector('.radio-row');
+
+      radioRow.style.borderRadius = '12px';
+      radioRow.style.outline = role ? '' : '2px solid #e47ca3';
+      if (!role) valid = false;
+
+      branch.style.borderColor = branch.value.trim() ? '' : '#e47ca3';
+      if (!branch.value.trim()) valid = false;
+
+      // "Other" needs the school's name typed in
+      const needsSchool = branch.value === 'Other';
+      const schoolOk = !needsSchool || schoolName.value.trim() !== '';
+      schoolName.style.borderColor = schoolOk ? '' : '#e47ca3';
+      if (!schoolOk) valid = false;
+
+      className.style.borderColor = className.value.trim() ? '' : '#e47ca3';
+      if (!className.value.trim()) valid = false;
     }
 
     // Exact number of bags is required
@@ -158,6 +171,11 @@ document.addEventListener('DOMContentLoaded', () => {
     }
 
     // Save this entry (local backup + push to online database)
+    const branchChoice = isVibgyor ? form.querySelector('#branch').value : '';
+    const branchValue = branchChoice === 'Other'
+      ? form.querySelector('#schoolName').value.trim()
+      : branchChoice;
+
     const entry = {
       id: 'MBM-' + Date.now().toString(36).toUpperCase(),
       submittedAt: new Date().toLocaleString(),
@@ -165,7 +183,7 @@ document.addEventListener('DOMContentLoaded', () => {
       bags: Number(form.querySelector('#bags').value) || 0,
       affiliation: aff,
       role: isVibgyor ? (form.querySelector('input[name="role"]:checked')?.value || '') : '',
-      branch: isVibgyor ? form.querySelector('#branch').value.trim() : '',
+      branch: branchValue,
       className: isVibgyor ? form.querySelector('#className').value.trim() : '',
       pickupType: isVibgyor ? 'Class pickup (Vibgyor High)' : 'Others',
       instagram: '@milkpackproject'
@@ -283,6 +301,20 @@ document.addEventListener('DOMContentLoaded', () => {
         setHidden('hidTime', entry.submittedAt);
         setHidden('hidPickup', entry.pickupType);
         setHidden('hidInstagram', entry.instagram);
+
+        // A native submit would send the literal "Other" from the dropdown.
+        // Send the real school name instead (or the chosen branch).
+        const branchEl = form.querySelector('#branch');
+        if (branchEl) branchEl.disabled = true;
+        let branchHidden = document.getElementById('hidBranch');
+        if (!branchHidden) {
+          branchHidden = document.createElement('input');
+          branchHidden.type = 'hidden';
+          branchHidden.name = 'branch';
+          branchHidden.id = 'hidBranch';
+          form.appendChild(branchHidden);
+        }
+        branchHidden.value = entry.branch || '';
 
         form.setAttribute('action', DATABASE_URL);
         form.setAttribute('method', 'GET');
